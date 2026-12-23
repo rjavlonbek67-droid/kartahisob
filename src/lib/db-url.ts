@@ -3,7 +3,19 @@ export function isPostgresUrl(url: string) {
 }
 
 export function resolveDatabaseUrl() {
-  return process.env.DATABASE_URL ?? "file:./prisma/dev.db";
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    return url;
+  }
+
+  const productionRuntime =
+    process.env.NODE_ENV === "production" || process.env.RENDER === "true";
+
+  if (productionRuntime) {
+    throw new Error("DATABASE_URL is required at runtime.");
+  }
+
+  return "file:./prisma/dev.db";
 }
 
 export function usesPostgres() {
