@@ -14,6 +14,11 @@ import { SMS_COMPANION_DISCLAIMER, typeLabel } from "@/lib/copy";
 import { formatUzs } from "@/lib/format";
 import { inferCategory } from "@/lib/quick-input";
 import { parseSmsDraft } from "@/lib/sms-parser";
+import { parseTransactionForm } from "@/lib/transaction-validation";
+import {
+  browserLedgerStorage,
+  createLocalTransaction,
+} from "@/lib/local-ledger";
 
 type DraftCard = {
   id: string;
@@ -29,10 +34,14 @@ export function SmsDraftModal({
   cards,
   defaultCardId,
   defaultOccurredAt,
+  localMode = false,
+  onLocalChange,
 }: {
   cards: DraftCard[];
   defaultCardId: string;
   defaultOccurredAt: string;
+  localMode?: boolean;
+  onLocalChange?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
@@ -40,9 +49,33 @@ export function SmsDraftModal({
   const [reason, setReason] = useState("");
   const [counterparty, setCounterparty] = useState("");
   const [cardId, setCardId] = useState(defaultCardId);
+
+  async function localCreateFromDraft(
+    formData: FormData,
+  ): Promise<TransactionActionState> {
+    const parsedForm = parseTransactionForm(formData);
+    if ("error" in parsedForm) {
+      return { error: parsedForm.error };
+    }
+    try {
+      createLocalTransaction(browserLedgerStorage(), {
+        ...parsedForm,
+        occurredAt: parsedForm.occurredAt.toISOString(),
+      });
+      onLocalChange?.();
+      return { success: "Amal saqlandi." };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Amalni saqlab bo'lmadi.",
+      };
+    }
+  }
+
   const [state, action, pending] = useActionState(
     async (prev: TransactionActionState, formData: FormData) => {
-      const result = await createTransaction(prev, formData);
+      const result = localMode
+        ? await localCreateFromDraft(formData)
+        : await createTransaction(prev, formData);
       if (result.success) {
         setOpen(false);
         setRaw("");

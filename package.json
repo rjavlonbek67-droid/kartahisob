@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "start": "next start",
+    "start": "node scripts/start.mjs",
     "lint": "eslint",
-    "test": "tsx --test src/lib/sms-parser.test.ts src/lib/pin.test.ts",
+    "test": "tsx --test src/lib/sms-parser.test.ts src/lib/pin.test.ts src/lib/local-ledger.test.ts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",

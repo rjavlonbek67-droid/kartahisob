@@ -1,5 +1,15 @@
-const CACHE_NAME = "kartahisob-v1";
-const PRECACHE = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE_NAME = "kartahisob-v2";
+const PRECACHE = [
+  "/",
+  "/cards",
+  "/transactions",
+  "/settings",
+  "/manifest.json",
+  "/sw.js",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -22,7 +32,12 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     fetch(event.request)
-      .then((response) => response)
+      .then((response) => {
+        if (response.ok) {
+          return response;
+        }
+        return caches.match(event.request).then((cached) => cached || response);
+      })
       .catch(() =>
         caches.match(event.request).then((cached) => cached || caches.match("/")),
       ),

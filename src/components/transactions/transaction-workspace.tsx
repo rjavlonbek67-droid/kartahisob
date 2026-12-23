@@ -18,6 +18,13 @@ import {
 import { typeLabel } from "@/lib/copy";
 import { formatDateTimeLocal, formatLedgerDate, formatUzs } from "@/lib/format";
 import { parseQuickInput } from "@/lib/quick-input";
+import { parseTransactionForm } from "@/lib/transaction-validation";
+import {
+  browserLedgerStorage,
+  createLocalTransaction,
+  deleteLocalTransaction,
+  updateLocalTransaction,
+} from "@/lib/local-ledger";
 import { SmsDraftModal } from "@/components/transactions/sms-draft-modal";
 
 export type LedgerCard = {
@@ -60,12 +67,16 @@ export function TransactionWorkspace({
   defaultCardId,
   defaultOccurredAt,
   startComposer = false,
+  localMode = false,
+  onLocalChange,
 }: {
   cards: LedgerCard[];
   transactions: LedgerTransaction[];
   defaultCardId: string;
   defaultOccurredAt: string;
   startComposer?: boolean;
+  localMode?: boolean;
+  onLocalChange?: () => void;
 }) {
   const fallbackCardId =
     defaultCardId !== ALL_CARDS && cards.some((card) => card.id === defaultCardId)
@@ -79,12 +90,63 @@ export function TransactionWorkspace({
   );
   const composerScrolled = useRef(false);
   const editing = transactions.find((item) => item.id === editingId) ?? null;
+
+  async function localCreateTransaction(
+    _prev: TransactionActionState,
+    formData: FormData,
+  ): Promise<TransactionActionState> {
+    const parsed = parseTransactionForm(formData);
+    if ("error" in parsed) {
+      return { error: parsed.error };
+    }
+    try {
+      createLocalTransaction(browserLedgerStorage(), {
+        ...parsed,
+        occurredAt: parsed.occurredAt.toISOString(),
+      });
+      onLocalChange?.();
+      return { success: "Amal saqlandi." };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Amalni saqlab bo'lmadi.",
+      };
+    }
+  }
+
+  async function localUpdateTransaction(
+    _prev: TransactionActionState,
+    formData: FormData,
+  ): Promise<TransactionActionState> {
+    const id = String(formData.get("id") ?? "").trim();
+    if (!id) {
+      return { error: "Amal identifikatori yo'q." };
+    }
+    const parsed = parseTransactionForm(formData);
+    if ("error" in parsed) {
+      return { error: parsed.error };
+    }
+    try {
+      updateLocalTransaction(browserLedgerStorage(), id, {
+        ...parsed,
+        occurredAt: parsed.occurredAt.toISOString(),
+      });
+      setEditingId(null);
+      onLocalChange?.();
+      return { success: "Amal yangilandi." };
+    } catch (error) {
+      return {
+        error:
+          error instanceof Error ? error.message : "Amalni yangilab bo'lmadi.",
+      };
+    }
+  }
+
   const [createState, createAction, createPending] = useActionState(
-    createTransaction,
+    localMode ? localCreateTransaction : createTransaction,
     initialState,
   );
   const [updateState, updateAction, updatePending] = useActionState(
-    updateTransaction,
+    localMode ? localUpdateTransaction : updateTransaction,
     initialState,
   );
 
@@ -159,6 +221,8 @@ export function TransactionWorkspace({
               cards={cards}
               defaultCardId={fallbackCardId}
               defaultOccurredAt={defaultOccurredAt}
+              localMode={localMode}
+              onLocalChange={onLocalChange}
             />
           ) : null}
         </div>
@@ -399,7 +463,19 @@ export function TransactionWorkspace({
                   >
                     Tahrirlash
                   </button>
-                  <form action={deleteTransaction}>
+                  <form
+                    action={
+                      localMode
+                        ? async (formData) => {
+                            deleteLocalTransaction(
+                              browserLedgerStorage(),
+                              String(formData.get("id") ?? ""),
+                            );
+                            onLocalChange?.();
+                          }
+                        : deleteTransaction
+                    }
+                  >
                     <input type="hidden" name="id" value={transaction.id} />
                     <button
                       type="submit"

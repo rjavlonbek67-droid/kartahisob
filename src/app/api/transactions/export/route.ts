@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { ACTIVE_CARD_COOKIE, ALL_CARDS } from "@/lib/constants";
 import { toCsv } from "@/lib/csv";
+import { databaseUnavailableResponse, tryDb } from "@/lib/db-access";
 import { formatLedgerDate } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import {
@@ -17,11 +18,17 @@ export async function GET(request: Request) {
     activeCardId,
   );
 
-  const transactions = await prisma.transaction.findMany({
-    where: buildTransactionWhere(filters),
-    orderBy: { occurredAt: "desc" },
-    include: { card: { select: { label: true, last4: true, type: true } } },
-  });
+  const transactions = await tryDb(() =>
+    prisma.transaction.findMany({
+      where: buildTransactionWhere(filters),
+      orderBy: { occurredAt: "desc" },
+      include: { card: { select: { label: true, last4: true, type: true } } },
+    }),
+  );
+
+  if (!transactions) {
+    return databaseUnavailableResponse();
+  }
 
   const csv = toCsv([
     [

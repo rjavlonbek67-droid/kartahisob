@@ -11,6 +11,15 @@ import {
 } from "@/app/actions/cards";
 import { ALL_CARDS, CARD_TYPES, type CardType } from "@/lib/constants";
 import { formatUzs } from "@/lib/format";
+import { parseCardForm } from "@/lib/card-validation";
+import {
+  browserLedgerStorage,
+  createLocalCard,
+  deleteLocalCard,
+  resetLocalLedger,
+  setLocalActiveCard,
+  updateLocalCard,
+} from "@/lib/local-ledger";
 
 export type CardRecord = {
   id: string;
@@ -34,18 +43,60 @@ const initialState: CardActionState = {};
 export function CardWorkspace({
   cards,
   activeCardId,
+  localMode = false,
+  onLocalChange,
 }: {
   cards: CardRecord[];
   activeCardId: string;
+  localMode?: boolean;
+  onLocalChange?: () => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingCard = cards.find((card) => card.id === editingId) ?? null;
+
+  async function localCreateCard(
+    _prev: CardActionState,
+    formData: FormData,
+  ): Promise<CardActionState> {
+    const parsed = parseCardForm(formData);
+    if ("error" in parsed) {
+      return { error: parsed.error };
+    }
+    createLocalCard(browserLedgerStorage(), parsed);
+    onLocalChange?.();
+    return { success: "Karta qo'shildi." };
+  }
+
+  async function localUpdateCard(
+    _prev: CardActionState,
+    formData: FormData,
+  ): Promise<CardActionState> {
+    const id = String(formData.get("id") ?? "").trim();
+    if (!id) {
+      return { error: "Karta identifikatori yo'q." };
+    }
+    const parsed = parseCardForm(formData);
+    if ("error" in parsed) {
+      return { error: parsed.error };
+    }
+    try {
+      updateLocalCard(browserLedgerStorage(), id, parsed);
+      setEditingId(null);
+      onLocalChange?.();
+      return { success: "Karta yangilandi." };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Kartani yangilab bo'lmadi.",
+      };
+    }
+  }
+
   const [createState, createAction, createPending] = useActionState(
-    createCard,
+    localMode ? localCreateCard : createCard,
     initialState,
   );
   const [updateState, updateAction, updatePending] = useActionState(
-    updateCard,
+    localMode ? localUpdateCard : updateCard,
     initialState,
   );
 
@@ -81,7 +132,20 @@ export function CardWorkspace({
                 : `${cards.length} ta karta ko'rinmoqda`}
             </p>
           </div>
-          <form action={setActiveCard} className="flex flex-col gap-2 sm:min-w-64">
+          <form
+            action={
+              localMode
+                ? async (formData) => {
+                    setLocalActiveCard(
+                      browserLedgerStorage(),
+                      String(formData.get("cardId") ?? ALL_CARDS),
+                    );
+                    onLocalChange?.();
+                  }
+                : setActiveCard
+            }
+            className="flex flex-col gap-2 sm:min-w-64"
+          >
             <label htmlFor="cardId" className="text-sm font-medium text-stone-700">
               Kartani almashtirish
             </label>
@@ -251,7 +315,19 @@ export function CardWorkspace({
                     >
                       Tahrirlash
                     </button>
-                    <form action={deleteCard}>
+                    <form
+                      action={
+                        localMode
+                          ? async (formData) => {
+                              deleteLocalCard(
+                                browserLedgerStorage(),
+                                String(formData.get("id") ?? ""),
+                              );
+                              onLocalChange?.();
+                            }
+                          : deleteCard
+                      }
+                    >
                       <input type="hidden" name="id" value={card.id} />
                       <button
                         type="submit"
@@ -274,7 +350,14 @@ export function CardWorkspace({
           {"Barcha kartalar, amallar va oylik byudjetlar o'chiriladi, keyin ikkita namuna karta qayta yaratiladi."}
         </p>
         <form
-          action={resetAppData}
+          action={
+            localMode
+              ? async () => {
+                  resetLocalLedger(browserLedgerStorage());
+                  onLocalChange?.();
+                }
+              : resetAppData
+          }
           className="mt-4"
           onSubmit={(event) => {
             if (

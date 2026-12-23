@@ -23,15 +23,23 @@ export async function saveMonthlyBudget(formData: FormData) {
     return;
   }
 
-  await prisma.monthlyBudget.upsert({
-    where: { year_month: { year, month } },
-    update: { amount: Number(amountRaw) },
-    create: { year, month, amount: Number(amountRaw) },
-  });
+  try {
+    await prisma.monthlyBudget.upsert({
+      where: { year_month: { year, month } },
+      update: { amount: Number(amountRaw) },
+      create: { year, month, amount: Number(amountRaw) },
+    });
+  } catch {
+    return;
+  }
   refreshDashboard();
 }
 
 export async function seedFourteenMonths() {
-  await seedHistory(prisma);
+  try {
+    await seedHistory(prisma);
+  } catch {
+    return;
+  }
   refreshDashboard();
 }

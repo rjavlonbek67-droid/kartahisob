@@ -114,22 +114,26 @@ export async function deleteTransaction(formData: FormData) {
     return;
   }
 
-  await prisma.$transaction(async (tx) => {
-    const existing = await tx.transaction.findUnique({ where: { id } });
-    if (!existing) {
-      return;
-    }
+  try {
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.transaction.findUnique({ where: { id } });
+      if (!existing) {
+        return;
+      }
 
-    await tx.transaction.delete({ where: { id } });
-    await tx.card.update({
-      where: { id: existing.cardId },
-      data: {
-        balance: {
-          increment: -signedAmount(existing.type, existing.amount),
+      await tx.transaction.delete({ where: { id } });
+      await tx.card.update({
+        where: { id: existing.cardId },
+        data: {
+          balance: {
+            increment: -signedAmount(existing.type, existing.amount),
+          },
         },
-      },
+      });
     });
-  });
+  } catch {
+    return;
+  }
 
   refreshLedger();
 }

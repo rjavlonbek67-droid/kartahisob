@@ -26,9 +26,13 @@ export async function createCard(
     return { error: parsed.error };
   }
 
-  await prisma.card.create({
-    data: { ...parsed, balance: parsed.initialBalance },
-  });
+  try {
+    await prisma.card.create({
+      data: { ...parsed, balance: parsed.initialBalance },
+    });
+  } catch {
+    return { error: "Karta saqlanmadi. Mahalliy rejimga o'ting yoki keyinroq urinib ko'ring." };
+  }
   refreshCards();
   revalidatePath("/transactions");
   return { success: "Karta qo'shildi." };
@@ -48,20 +52,24 @@ export async function updateCard(
     return { error: parsed.error };
   }
 
-  const existing = await prisma.card.findUnique({ where: { id } });
-  if (!existing) {
-    return { error: "Karta topilmadi." };
+  try {
+    const existing = await prisma.card.findUnique({ where: { id } });
+    if (!existing) {
+      return { error: "Karta topilmadi." };
+    }
+
+    const balanceDelta = parsed.initialBalance - existing.initialBalance;
+
+    await prisma.card.update({
+      where: { id },
+      data: {
+        ...parsed,
+        balance: existing.balance + balanceDelta,
+      },
+    });
+  } catch {
+    return { error: "Karta yangilanmadi. Mahalliy rejimga o'ting yoki keyinroq urinib ko'ring." };
   }
-
-  const balanceDelta = parsed.initialBalance - existing.initialBalance;
-
-  await prisma.card.update({
-    where: { id },
-    data: {
-      ...parsed,
-      balance: existing.balance + balanceDelta,
-    },
-  });
   refreshCards();
   revalidatePath("/transactions");
   return { success: "Karta yangilandi." };
@@ -73,14 +81,18 @@ export async function deleteCard(formData: FormData) {
     return;
   }
 
-  await prisma.card.delete({ where: { id } }).catch(() => null);
+  try {
+    await prisma.card.delete({ where: { id } }).catch(() => null);
 
-  const cookieStore = await cookies();
-  if (cookieStore.get(ACTIVE_CARD_COOKIE)?.value === id) {
-    cookieStore.set(ACTIVE_CARD_COOKIE, ALL_CARDS, {
-      path: "/",
-      sameSite: "lax",
-    });
+    const cookieStore = await cookies();
+    if (cookieStore.get(ACTIVE_CARD_COOKIE)?.value === id) {
+      cookieStore.set(ACTIVE_CARD_COOKIE, ALL_CARDS, {
+        path: "/",
+        sameSite: "lax",
+      });
+    }
+  } catch {
+    return;
   }
 
   refreshCards();
@@ -90,31 +102,39 @@ export async function deleteCard(formData: FormData) {
 export async function setActiveCard(formData: FormData) {
   const value = String(formData.get("cardId") ?? ALL_CARDS).trim() || ALL_CARDS;
 
-  if (value !== ALL_CARDS) {
-    const card = await prisma.card.findUnique({ where: { id: value } });
-    if (!card) {
-      return;
+  try {
+    if (value !== ALL_CARDS) {
+      const card = await prisma.card.findUnique({ where: { id: value } });
+      if (!card) {
+        return;
+      }
     }
-  }
 
-  const cookieStore = await cookies();
-  cookieStore.set(ACTIVE_CARD_COOKIE, value, {
-    path: "/",
-    sameSite: "lax",
-  });
+    const cookieStore = await cookies();
+    cookieStore.set(ACTIVE_CARD_COOKIE, value, {
+      path: "/",
+      sameSite: "lax",
+    });
+  } catch {
+    return;
+  }
   refreshCards();
   revalidatePath("/transactions");
   revalidatePath("/");
 }
 
 export async function resetAppData() {
-  await resetAndSeed(prisma);
+  try {
+    await resetAndSeed(prisma);
 
-  const cookieStore = await cookies();
-  cookieStore.set(ACTIVE_CARD_COOKIE, ALL_CARDS, {
-    path: "/",
-    sameSite: "lax",
-  });
+    const cookieStore = await cookies();
+    cookieStore.set(ACTIVE_CARD_COOKIE, ALL_CARDS, {
+      path: "/",
+      sameSite: "lax",
+    });
+  } catch {
+    return;
+  }
   refreshCards();
   revalidatePath("/transactions");
 }
