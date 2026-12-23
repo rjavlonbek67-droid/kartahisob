@@ -5,7 +5,6 @@ import { isPostgresUrl, resolveDatabaseUrl } from "./db-url";
 
 function needsRenderSsl(connectionString: string) {
   return (
-    process.env.NODE_ENV === "production" ||
     connectionString.includes("render.com") ||
     connectionString.includes("sslmode=require")
   );
